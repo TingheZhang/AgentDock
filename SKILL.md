@@ -41,6 +41,9 @@ write a registry.
 - Notes are Markdown source files. The main knowledge SQLite database is
   `wiki/knowledge.db`; each Wiki also has its own `index.db` in its Wiki data
   directory. These stores are distinct and are not automatically synchronized.
+- For authorized external Markdown publication, use the atomic staging and
+  readback procedure in `references/knowledge.md` rather than assuming a
+  successful write request proves the final note is intact.
 
 ## Safe workflow
 

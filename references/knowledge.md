@@ -27,3 +27,21 @@ Do not expose service keys or bearer tokens in logs.
 When notes overlap or ownership is disputed, follow the applicable project
 `AGENTS.md` and existing ownership contract. Do not invent a locking service;
 coordinate writes through the existing repository/agent workflow.
+
+## External note publication
+
+For an authorized note mutation, initialize the Basic Memory MCP session first
+and prefer `write_note`/`edit_note`. For filesystem publication, write the
+complete body to a same-filesystem staging name that is not a Markdown watcher
+target, validate `st_dev`, expected bytes, and the file hash, then publish with
+`os.replace`/`mv`. An open writer file descriptor can outlive a watcher’s
+replacement; version checks and append-only writes do not make that race safe.
+
+After publication, verify the expected body including its ending (or a
+predeclared canary marker), allowing canonical frontmatter changes for MCP
+writes. Use a bounded readback/index poll and record the actual error when
+readback/index remains unverified; do not infer the cause from a timeout. Keep
+existing permalinks where possible, and do not treat a full rebuild as stable
+without an explicit verification. The optional local writeback gate is not an
+upstream standard setting; verify the installed implementation and live
+configuration before relying on any such behavior.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-10 — external note publication guidance
+
+- Documented MCP-first note mutations, same-filesystem staging, device/hash
+  checks, atomic publication, and bounded readback verification.
+- Recorded the open-writer versus watcher replacement race and clarified that
+  local writeback gates require verification of the installed implementation.
+
 ## 2026-10-06 — repaired package
 
 - Fixed invalid YAML frontmatter and removed unsupported `agent_created`.
