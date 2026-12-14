@@ -31,17 +31,42 @@ coordinate writes through the existing repository/agent workflow.
 ## External note publication
 
 For an authorized note mutation, initialize the Basic Memory MCP session first
-and prefer `write_note`/`edit_note`. For filesystem publication, write the
-complete body to a same-filesystem staging name that is not a Markdown watcher
-target, validate `st_dev`, expected bytes, and the file hash, then publish with
-`os.replace`/`mv`. An open writer file descriptor can outlive a watcher’s
-replacement; version checks and append-only writes do not make that race safe.
+and prefer `write_note`/`edit_note`. Before publishing a local Markdown file,
+run the bundled read-only validator:
 
-After publication, verify the expected body including its ending (or a
-predeclared canary marker), allowing canonical frontmatter changes for MCP
-writes. Use a bounded readback/index poll and record the actual error when
-readback/index remains unverified; do not infer the cause from a timeout. Keep
-existing permalinks where possible, and do not treat a full rebuild as stable
-without an explicit verification. The optional local writeback gate is not an
-upstream standard setting; verify the installed implementation and live
-configuration before relying on any such behavior.
+```bash
+python scripts/check_note.py candidate.md --json
+read -r EXPECTED_SHA256 _ < trusted-manifest.sha256
+python scripts/check_note.py candidate.md --sha256 "${EXPECTED_SHA256:?set EXPECTED_SHA256 from a trusted source manifest}" --json
+```
+
+Set `EXPECTED_SHA256` from a trusted source, such as a verified transfer
+manifest or approved release digest. Do not compute the expected value from the
+same file being checked. The validator rejects invalid UTF-8, a Unicode
+replacement character, unclosed frontmatter delimiters, an empty body, and a
+mismatched expected whole-file hash. It checks the presence of frontmatter
+delimiters, but does not parse YAML syntax or validate fields. Use it against
+the complete candidate before publishing and against the published file after
+readback. Review literal escape sequences such as
+`\\r\\n` in headings: they are ordinary text unless the caller converts
+them into actual line breaks.
+
+For filesystem publication, write the complete candidate to a same-filesystem
+staging name that is not a Markdown watcher target. Validate `st_dev`, strict
+UTF-8, expected bytes, and the SHA-256 before using `os.replace`. Retain a
+verified backup and preserve the existing frontmatter and permalink unless an
+authorized edit explicitly changes them. An open writer file descriptor can
+outlive a watcher’s replacement; version checks and append-only writes do not
+make that race safe.
+
+After publication, compare the disk file's expected hash and body, including
+the ending or a predeclared canary. Then use bounded readback/index checks and
+confirm the project/path identity, complete note body or its SHA-256, and final
+text. MCP may canonicalize frontmatter, so compare both frontmatter and body
+according to the operation. A stale index is separate from the source file:
+never overwrite a newer disk file with older indexed content. Record actual
+errors when readback/index remains unverified; do not infer causes from a
+timeout. Keep existing permalinks where possible. A full rebuild requires its
+own stability check. Any local writeback gate is deployment-specific, not an
+upstream setting; verify the installed implementation and live configuration
+before relying on it.

@@ -33,17 +33,16 @@ accepted.
 
 ## Where the repository lives
 
-- Remote (bare): `$BARE_REPO` -- local disk on 174.
-- Working copy: `$PROJECT_DIR/example-project` -- also local disk.
-- The NFS path `$NFS_DATA` is the **data**
-  location (16 GB of binaries, results, logs) and is NOT a git working copy.
+- Remote repository: use the URL configured for this project.
+- Working copy: $PROJECT_DIR/example-project.
+- Data storage: use the configured $DATA_ROOT when the project requires
+  shared datasets. Keep mutable source code and Git metadata in the working
+  copy.
 
-Do not run `git init` inside the NFS directory. Git on NFS measured 100-700x
-slower than local disk (`git add` of 60 files: 0.02s local vs 14.84s NFS), and
-a 300-file `git add` did not finish at all. It also risks stale index locks.
-
-If you need to read the large data, the working copy has symlinks:
-`ext_data`, `priors`, and `results` point back into the NFS mount.
+Do not assume every shared filesystem is suitable for Git metadata. Place
+working copies and worktrees on a filesystem supported by the project's Git
+workflow. Keep bulky or shared data outside the repository, and document any
+required links in the project setup instructions.
 
 ## Branch convention
 
@@ -69,12 +68,10 @@ Use the helper, which handles everything below:
 That creates `$HOME_DIR/wt-<who>` on branch `agent/<who>-<task-id>`, and
 handles three things a plain `git worktree add` does not:
 
-1. **The data symlinks.** `ext_data`, `priors` and `results` point into the
-   NFS mount and are deliberately *not* tracked (`.gitignore` matches both
-   `name/` and `name`, so the symlink itself is ignored too). A fresh
-   worktree gets none of them, so without this step you cannot read the
-   16 GB of data at all.
-2. **Dashboard visibility.** The aggregate dashboard on port 6421 reads tasks
+1. **Configured data links.** Project datasets are deliberately not tracked.
+   A fresh worktree must set up only the links documented by the project, then
+   verify that they resolve before running work.
+2. **Dashboard visibility.** The aggregate dashboard reads tasks
    from `$PLATFORM_ROOT/platform/ports.json` only. The worktree is registered
    there so your tasks show up under "<STUDY_GROUP> (agent worktrees)". No web UI
    port is assigned -- the card lists your task titles inline instead.
@@ -89,9 +86,8 @@ Other subcommands:
     agentdock-wt.sh sync                # re-register live worktrees, prune stale entries
     agentdock-wt.sh remove <who>        # after the branch is merged or abandoned
 
-Worktrees live on local disk (`/data`), never on NFS, for the git-metadata
-reason above. The bulk data they point at stays on NFS, which is fine --
-reads are what NFS is good at.
+Place worktrees on a filesystem supported by the project's Git workflow.
+Keep shared datasets in their configured data location.
 
 ### Two ways this goes wrong silently
 
@@ -136,7 +132,7 @@ directory from the working directory. Consequences:
 2. Commit as you go, with the task id in the message so the dashboard history
    and the commit history line up:
 
-       git add -A && git commit -m "task-12: add OOD recombination analysis"
+       git add -A && git commit -m "task-<id>: implement <feature>"
 
 3. When the work is ready for review, push the branch:
 
@@ -147,7 +143,7 @@ directory from the working directory. Consequences:
 
        git checkout main
        git merge --no-ff agent/<who>-<task-id> \
-         -m "review: accept task-12 after Opus review"
+         -m "review: accept <task-id>"
 
    Use `--no-ff`. It keeps the reviewer's merge as a distinct point in
    `git log`, which is the whole point of the review gate. A fast-forward would
@@ -164,7 +160,7 @@ directory from the working directory. Consequences:
    - Summary of changes, experiment config/checkpoints, and evaluation metrics/findings.
    - Git commit hash of the merge commit.
    - Commit the updated changelog in the memory repo (`cd $PLATFORM_ROOT/memory && git commit -m "... "`).
-   This changelog is automatically indexed and displayed in your board's knowledge panel (port 6422).
+   The changelog is indexed and displayed in the project's configured knowledge panel.
 
 Never mark a task Done before its branch is merged into `main`. The
 dashboard shows a task's status as a *claim* by the agent that set it, not as
@@ -172,12 +168,9 @@ verified work, so the merge is what actually makes it real.
 
 ## What is and is not tracked
 
-Tracked (~1 MB): `scripts/`, `paper/`, `figures/`, `.backlog/`, `AGENTS.md`.
-The `.backlog/` directory must stay tracked -- it is the shared task state the
-dashboard reads, so excluding it would lose the review history.
+Tracked: application code, tests, project instructions, and configured task metadata.
 
-Not tracked (~16 GB): `ext_data/`, `priors/`, `results/`, `*.log`. These are
-binaries and regenerable outputs. See `.gitignore`.
+Not tracked: shared datasets, generated outputs, credentials, and logs. See .gitignore.
 
 ---
 
@@ -188,11 +181,10 @@ Knowledge is mapped per project in the platform registry, so you do not
 have to go to a separate site to find it.
 
 - **Your notes**: `$PLATFORM_ROOT/memory/projects/example-project/`
-- **Your board**: http://<LAN_IP>:6422/ -- the knowledge panel is
-  rendered **inside** the board; this project's notes and wiki appear there
-  directly
-- **Full knowledge browser**: http://<LAN_IP>:6424/ -- switch between
-  projects at the top
+- **Your board**: use the endpoint configured for the project. The knowledge panel is
+  rendered inside the board and displays this project’s mapped notes and wiki.
+- **Full knowledge browser**: use the configured reader endpoint to switch
+  between projects.
 
 Rules that keep attribution correct:
 

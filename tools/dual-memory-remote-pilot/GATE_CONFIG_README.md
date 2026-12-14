@@ -4,8 +4,14 @@ The existing gate keeps its legacy pilot defaults when started without flags.
 For an isolated runtime, use an explicit JSON configuration:
 
 ```bash
-python3 tools/dual-memory-remote-pilot/structured_gate.py --config /srv/ai-memory-handoff/gate.json
+python3 tools/dual-memory-remote-pilot/structured_gate.py --config /etc/structured-handoff/gate.json
 ```
+
+The checked-in example uses a neutral directory under /var/lib. These JSON
+path values are literal paths; they are not shell-expanded. Before starting,
+copy the example to the configured file, replace the example paths with the
+target host's directories, create the required directories, and prepare the
+token files with owner-only permissions.
 
 The config fixes root/data/credential/ledger/audit paths, backend URL, loopback
 bind/port, workspace/project scope, and owner-to-token-file mappings. It fails

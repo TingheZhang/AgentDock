@@ -24,7 +24,7 @@ set -uo pipefail
 export PATH="$HOME/.local/bin:$PATH"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REGISTRY="$HERE/ports.json"
+REGISTRY=${AGENTDOCK_REGISTRY:-$HERE/ports.json}
 AGGREGATE="$HERE/bb-aggregate.py"
 KB_PROXY="$HERE/kb-proxy.py"
 # Where the knowledge panel is rendered. Kept in one place so the boards and

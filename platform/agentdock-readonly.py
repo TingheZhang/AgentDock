@@ -22,7 +22,7 @@ Design notes
   GETs) but only /wiki/get, /wiki/page/ls, /wiki/page/read and /wiki/search
   are ever touched. No write, no delete, no ingest, no sync.
 * Talks to the API rather than reading the .md files off disk. The files
-  under MyTask/wiki are the wiki's storage, but the API is what the rest of
+  in the configured wiki directory are the source files, but the API is what the rest of
   the platform uses, and going through it keeps one code path.
 * API_PREFIX is /v3. The spec at /openapi.json is YAML despite the name.
   Auth is Bearer KNOWLEDGE_SERVICE_KEY, read from the engine's .env -- this
@@ -1339,7 +1339,7 @@ async function notePage(rel, proj){
 
 function projectRail(p, active){
   const projects = p.allProjects||[p];
-  let h = '<aside class="workspace-rail"><h2>MyTask<br><span style="font-weight:400;color:#9fb0c1">科研工作台</span></h2><span class="rail-label">所有项目</span>';
+  let h = '<aside class="workspace-rail"><h2>AgentDock<br><span style="font-weight:400;color:#9fb0c1">项目工作台</span></h2><span class="rail-label">所有项目</span>';
   projects.forEach(function(x){
     const name = encodeURIComponent(x.name);
     h += '<a class="'+(x.name===p.name?'on':'')+'" href="#/project/'+name+'">'+esc(x.projectName||x.name)+'</a>';
@@ -1438,12 +1438,12 @@ def page_html(title, body):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{html.escape(title)} · MyTask 科研工作台</title>
+<title>{html.escape(title)} · AgentDock 项目工作台</title>
 <style>{CSS}</style>
 </head>
 <body>
 <header>
-  <h1>MyTask <span style="font-weight:400;color:var(--muted)">科研工作台</span></h1>
+  <h1>AgentDock <span style="font-weight:400;color:var(--muted)">项目工作台</span></h1>
   <nav></nav>
   <span class="spacer"></span>
 </header>

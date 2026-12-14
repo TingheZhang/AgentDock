@@ -3,4 +3,7 @@ Description=AgentDock 平台健康检查（补偿 oneshot 单元察觉不到子�
 
 [Service]
 Type=oneshot
-ExecStart=$HOME_DIR/.config/systemd/user/agentdock-healthcheck.sh
+Environment=PLATFORM_ROOT=$PLATFORM_ROOT
+Environment=AGENTDOCK_BACKLOG_STARTUP_GRACE_SEC=900
+TimeoutStartSec=300
+ExecStart=/bin/bash $HOME_DIR/.config/systemd/user/agentdock-healthcheck.sh

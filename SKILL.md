@@ -42,8 +42,8 @@ write a registry.
   `wiki/knowledge.db`; each Wiki also has its own `index.db` in its Wiki data
   directory. These stores are distinct and are not automatically synchronized.
 - For authorized external Markdown publication, use the atomic staging and
-  readback procedure in `references/knowledge.md` rather than assuming a
-  successful write request proves the final note is intact.
+  readback procedure in `references/knowledge.md`. Validate the complete
+  candidate as strict UTF-8 with `scripts/check_note.py` before publishing.
 
 ## Safe workflow
 
@@ -64,15 +64,16 @@ write a registry.
    deployment evidence, produced artifact/version, and browser or API
    acceptance evidence as applicable. A task status or merge alone is not a
    result. Append the project CHANGELOG according to its contract.
-6. For repeatable context checks, use the platform's `project_context.py`
-   commands with the actual project discovered from the registry. The CLI
-   resolves project/context roots from the registry; do not invent a second
-   root flag. `map` reports entry paths; `provenance` separates inherited
-   source from decision status; `snapshot` writes a versioned, bounded
-   SHA-256 manifest; `check` compares it without writing, ingesting, or
-   rebaselining. Missing baseline, permissions, or unavailable GUI evidence
-   must remain `NOT_VERIFIED`, never a green result. Do not follow symlinks or
-   include runtime state, tokens, large data, results, or lockbox files.
+6. For repeatable context checks, first discover whether the platform provides
+   `project_context.py` and read that deployment's `--help`. This CLI is
+   optional and is not included in this skill package. If present, use the
+   configured project lookup and the documented `map`, `provenance`,
+   `snapshot`, and read-only `check` commands. If absent, record that the
+   check is unavailable and map the project manually from its active registry.
+   Never infer a passing snapshot or invent a second root flag. Missing
+   baselines, permissions, and unavailable GUI evidence remain
+   `NOT_VERIFIED`. Do not follow symlinks or include runtime state, tokens,
+   large data, results, or lockbox files.
 7. For structured handoff discovery, read
    [references/structured-handoff.md](references/structured-handoff.md) only
    when the request concerns the deployed handoff transport. It documents the
@@ -90,8 +91,10 @@ write a registry.
 - Use [scripts/health_check.py](scripts/health_check.py) for transport and
   protocol checks. It is read-only and does not replace page, task ownership,
   or browser acceptance.
-- Read [references/project-context.md](references/project-context.md) when
-  building an entry map, recording historical decision provenance, or running
-  the repeatable context snapshot/check workflow.
+- Read [references/project-context.md](references/project-context.md) before
+  using an optional project-context utility or preparing a manual project map.
+- Use [scripts/check_note.py](scripts/check_note.py) to check strict UTF-8,
+  frontmatter, non-empty body, and an optional complete-file SHA-256 before or
+  after an authorized note publication.
 
 

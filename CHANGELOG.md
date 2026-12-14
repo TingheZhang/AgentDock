@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-14 — portable health, note validation, and skill installation
+
+- Added strict UTF-8 note validation guidance and a read-only validator.
+- Fixed standalone skill context references and documented portable handoff
+  client installation.
+- Replaced fixed socket-only Backlog checks with bounded HTTP probes from the registry, including active-board /api/config validation, dashboard checks, and startup grace.
+- Kept Backlog recovery scoped per project and made bind-alias failures visible without restarting a healthy loopback service.
+
 ## 2026-12-10 — external note publication guidance
 
 - Documented MCP-first note mutations, same-filesystem staging, device/hash
@@ -31,9 +39,8 @@
   superseded review material, and removed tracked usernames, absolute local
   paths, and real IPs in favor of placeholders.
 - Verification: quick validation, Python compile, canonical and legacy help /
-  self-test, explicit-target negative controls, and read-only 174 MCP protocol
-  probe. Live supervisor evidence is retained outside the package in
-  `outputs/agentdock-governance-live-report.txt`.
+  self-test, explicit-target negative controls, and a generic local MCP
+  protocol probe. Deployment-specific evidence remains outside this package.
 
 ## 2026-10-06 — unit boundary clarification
 

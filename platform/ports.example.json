@@ -23,7 +23,7 @@
     "             reader and the panel injected into this project's board,",
     "             so knowledge follows the project instead of being",
     "             hardcoded to one wiki_id / one notes dir:",
-    "    note_subdirs  dirs under MyTask/memory holding this project's notes",
+    "    note_subdirs  directories below the configured notes root",
     "    wikis         wiki_id list from MemoryKnowledge; [] = none",
     "    panel         true = inject the knowledge panel into this board",
     "",

@@ -24,16 +24,24 @@ gateway; keep gateway config, ledger and audit paths inside the private root,
 bind the gateway to loopback, and use an operator-managed SSH/TLS tunnel if a
 different host must reach it. Do not put tokens in commands.
 
+When this repository is checked out, the canonical client is at
+`tools/dual-memory-remote-pilot/outbox_client.py`. The portable skill
+install copies that same file to `scripts/outbox_client.py`. Adjust the
+command path for the installed package; do not maintain a second copy.
+In a full repository checkout, prefix these commands with
+`tools/dual-memory-remote-pilot/outbox_client.py`; after skill installation, use
+`scripts/outbox_client.py`.
+
 Example client commands (replace placeholders with local paths and values;
 never paste a token):
 
 ```bash
-python tools/dual-memory-remote-pilot/outbox_client.py enqueue \
+python scripts/outbox_client.py enqueue \
   --db "$HANDOFF_ROOT/data/outbox.sqlite" --owner "$OWNER" \
   --endpoint "$GATE_ENDPOINT" --payload payload.json
-python tools/dual-memory-remote-pilot/outbox_client.py status \
+python scripts/outbox_client.py status \
   --db "$HANDOFF_ROOT/data/outbox.sqlite"
-python tools/dual-memory-remote-pilot/outbox_client.py run \
+python scripts/outbox_client.py run \
   --db "$HANDOFF_ROOT/data/outbox.sqlite" --owner "$OWNER" \
   --endpoint "$GATE_ENDPOINT" --token "$HANDOFF_ROOT/credentials/token.json" \
   --deadline 300 --poll .5 --backoff .5 --max-backoff 30 --timeout 5

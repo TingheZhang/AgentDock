@@ -21,3 +21,25 @@ __pycache__/
 
 # Backlog.md working data when the project is not under git
 .backlog/
+
+# Local credentials and environment files
+.env
+.env.*
+!.env.example
+*.secret
+*.token
+credentials/
+
+# Local SQLite databases, sidecars, and backups
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.sqlite.bak
+*.sqlite3.bak
+*.sqlite.backup
+*.sqlite3.backup
+
+# Local handoff and service credentials
+token.json
+gate-config.json

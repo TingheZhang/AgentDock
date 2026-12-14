@@ -4,11 +4,10 @@
 #
 # Architecture:
 #   1. Reads projects, ports, and bind IP dynamically from ports.json.
-#   2. Periodically probes every project UI (HTTP 200 check + loopback upstream check)
-#      and dashboard (HTTP 200 check).
-#   3. If any single project board or upstream fails (e.g. 502 or 000), it restarts
+#   2. Periodically probes every project UI and dashboard from loopback.
+#   3. If a project's loopback endpoint fails, it restarts
 #      ONLY that specific project via `bb-ports.sh start|stop <name>`.
-#   4. Healthy projects remain completely online with zero disruption.
+#   4. Other projects are not restarted when one project's loopback probe fails.
 #   5. Circuit breaker: if a project fails 3 times consecutively, it cools down for
 #      60s to prevent rapid flapping/thrashing, keeping the rest of the platform stable.
 #   6. Clean shutdown: handles SIGTERM / SIGINT by cleanly stopping all children and
@@ -16,9 +15,17 @@
 
 set -uo pipefail
 
-BB="$PLATFORM_ROOT/platform/bb-ports.sh"
-PLATFORM="${BB%/*}"
-REGISTRY="$PLATFORM/ports.json"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PLATFORM="${PLATFORM_ROOT:+$PLATFORM_ROOT/platform}"
+[[ -n "$PLATFORM" ]] || PLATFORM="$(cd "$SCRIPT_DIR" && pwd)"
+BB="$PLATFORM/bb-ports.sh"
+if [[ -n "${AGENTDOCK_REGISTRY:-}" ]]; then REGISTRY="$AGENTDOCK_REGISTRY"; else REGISTRY="$PLATFORM/ports.json"; fi
+if [[ -n "${PYTHON_BIN:-}" ]]; then :; else PYTHON_BIN=python3; fi
+HEALTH="$PLATFORM/backlog_health.py"
+if [[ ! -r "$REGISTRY" || ! -r "$HEALTH" ]]; then
+  echo "supervise: ERROR: registry or health probe is not readable" >&2
+  exit 2
+fi
 STATE="$PLATFORM/.state"
 PIDS="$STATE/pids"
 LOGDIR="$STATE/logs"
@@ -33,29 +40,36 @@ bb_run() {
   local action="$1"; shift
   local out="$LOGDIR/supervise-$action.log"
   mkdir -p "$LOGDIR"
-  "$BB" "$action" "$@" > "$out" 2>&1
+  /bin/bash "$BB" "$action" "$@" > "$out" 2>&1
   local rc=$?
   sed 's/^/  /' "$out" >&2
   return $rc
 }
 
 read_projects() {
-  python3 -c '
+  "$PYTHON_BIN" -c '
 import json, sys
 try:
-    cfg = json.load(open(sys.argv[1]))
-except Exception:
+    with open(sys.argv[1], encoding="utf-8") as stream:
+        cfg = json.load(stream)
+    projects = cfg["projects"]
+    if not isinstance(projects, list):
+        raise ValueError("projects must be a list")
+    for project in projects:
+        name, port = project.get("name"), project.get("ui_port")
+        if not isinstance(name, str) or not name.strip() or any(ord(c) < 32 for c in name):
+            raise ValueError("invalid project name")
+        if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
+            raise ValueError("invalid project ui_port")
+        print(chr(9).join((name, str(port))))
+except Exception as exc:
+    sys.stderr.write("invalid project registry: " + str(exc))
     sys.exit(1)
-for p in cfg.get("projects", []):
-    name = p.get("name")
-    port = p.get("ui_port")
-    if name and port:
-        print(f"{name}\t{port}")
 ' "$REGISTRY"
 }
 
 read_dashboard_port() {
-  python3 -c '
+  "$PYTHON_BIN" -c '
 import json, sys
 try:
     cfg = json.load(open(sys.argv[1]))
@@ -65,32 +79,30 @@ except Exception:
 ' "$REGISTRY"
 }
 
-read_bind_ip() {
-  python3 -c '
-import json, sys
-try:
-    cfg = json.load(open(sys.argv[1]))
-    print(cfg.get("bind_ip") or "127.0.0.1")
-except Exception:
-    print("127.0.0.1")
-' "$REGISTRY"
-}
-
-BIND_IP="$(read_bind_ip)"
-BIND_IP="${BIND_IP%%,*}"
 DPORT="$(read_dashboard_port)"
 
-port_pids() {
-  ss -tlnp 2>/dev/null | grep -E ":$1\b" | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u
+project_probe() {
+  "$PYTHON_BIN" "$HEALTH" project --registry "$REGISTRY" --name "$1" --timeout 5
 }
 
-is_loopback_listening() {
-  local port="$1"
-  ss -tln 2>/dev/null | grep -qE "127\.0\.0\.1:$port\b"
+project_probe_loopback() {
+  "$PYTHON_BIN" "$HEALTH" project --registry "$REGISTRY" --name "$1" --timeout 5 --loopback-only
 }
 
-code() {
-  curl -s -o /dev/null -w '%{http_code}' --max-time 6 "$1" 2>/dev/null || echo 000
+dashboard_probe_loopback() {
+  "$PYTHON_BIN" "$HEALTH" dashboard --registry "$REGISTRY" --timeout 5 --loopback-only
+}
+
+probe_loopback_state() {
+  "$PYTHON_BIN" -c 'import json,sys; d=json.load(sys.stdin); v=d.get("loopback_healthy");
+if not isinstance(d,dict) or not isinstance(v,bool): raise ValueError("missing boolean loopback_healthy")
+print("1" if v else "0")' <<< "$1" 2>/dev/null
+}
+
+probe_all_ok() {
+  "$PYTHON_BIN" -c 'import json,sys; d=json.load(sys.stdin); v=d.get("healthy");
+if not isinstance(d,dict) or not isinstance(v,bool): raise ValueError("missing boolean healthy")
+print("1" if v else "0")' <<< "$1" 2>/dev/null
 }
 
 heal_project() {
@@ -98,23 +110,15 @@ heal_project() {
   log "ISOLATED HEAL: project '$name' on port $port is unhealthy. Restarting ONLY this project..."
   bb_run stop "$name"
   sleep 1
-  # Sweep any stale processes holding this port
-  local stale_pids
-  stale_pids="$(port_pids "$port")"
-  if [[ -n "$stale_pids" ]]; then
-    for pid in $stale_pids; do
-      kill -9 "$pid" 2>/dev/null || true
-    done
-  fi
   bb_run start "$name"
   sleep 3
-  local new_code
-  new_code="$(code "http://$BIND_IP:$port/")"
-  if [[ "$new_code" == "200" ]]; then
-    log "ISOLATED HEAL: project '$name' on port $port successfully recovered (HTTP 200)"
+  local new_probe
+  new_probe="$(project_probe_loopback "$name")"
+  if [[ "$(probe_loopback_state "$new_probe")" == "1" ]]; then
+    log "ISOLATED HEAL: project '$name' recovered (validated endpoint)"
     return 0
   else
-    log "WARNING: project '$name' on port $port restart returned HTTP $new_code"
+    log "WARNING: project '$name' failed endpoint validation: $new_probe"
     return 1
   fi
 }
@@ -124,22 +128,16 @@ heal_dashboard() {
   log "ISOLATED HEAL: dashboard on port $dport is unhealthy. Restarting dashboard..."
   bb_run stop dashboard
   sleep 1
-  local stale_pids
-  stale_pids="$(port_pids "$dport")"
-  if [[ -n "$stale_pids" ]]; then
-    for pid in $stale_pids; do
-      kill -9 "$pid" 2>/dev/null || true
-    done
-  fi
   bb_run start dashboard
   sleep 3
-  local new_code
-  new_code="$(code "http://$BIND_IP:$dport/")"
-  if [[ "$new_code" == "200" ]]; then
+  local new_probe new_state
+  new_probe="$(dashboard_probe_loopback 2>"$LOGDIR/dashboard-probe.stderr")"
+  new_state="$(probe_loopback_state "$new_probe" || true)"
+  if [[ "$new_state" == "1" ]]; then
     log "ISOLATED HEAL: dashboard on port $dport successfully recovered (HTTP 200)"
     return 0
   else
-    log "WARNING: dashboard restart returned HTTP $new_code"
+    log "WARNING: dashboard restart failed loopback validation: ${new_probe:-$(cat "$LOGDIR/dashboard-probe.stderr" 2>/dev/null)}"
     return 1
   fi
 }
@@ -189,15 +187,21 @@ case "${1:-run}" in
         [[ -n "$name" && -n "$port" ]] || continue
         [[ "$TRAP" -ne 0 ]] && break
 
-        local_c="$(code "http://$BIND_IP:$port/")"
-        local_loopback=0
-        if is_loopback_listening "$port"; then
-          local_loopback=1
+        project_status="$(project_probe "$name" 2>"$LOGDIR/probe-$name.stderr")"
+        probe_rc=$?
+        local_loopback="$(probe_loopback_state "$project_status" || true)"
+        local_all="$(probe_all_ok "$project_status" || true)"
+        if [[ "$probe_rc" -gt 1 || ( "$local_loopback" != "0" && "$local_loopback" != "1" ) || ( "$local_all" != "0" && "$local_all" != "1" ) ]]; then
+          probe_error="$(cat "$LOGDIR/probe-$name.stderr" 2>/dev/null)"
+          log "ERROR: project probe returned invalid evidence for '$name'; no restart requested: ${probe_error:-$project_status}"
+          continue
         fi
 
-        # Healthy when HTTP 200 and loopback upstream listening
-        if [[ "$local_c" == "200" && "$local_loopback" -eq 1 ]]; then
+        if [[ "$local_loopback" == "1" ]]; then
           FAIL_COUNT["$name"]=0
+          if [[ "$local_all" != "1" ]]; then
+            log "WARN: configured bind host failed for '$name'; loopback is healthy, so no project restart was requested: $project_status"
+          fi
           continue
         fi
 
@@ -217,7 +221,7 @@ case "${1:-run}" in
           retries=0
         fi
 
-        log "DEFECT DETECTED on project '$name' (port $port): HTTP $local_c, upstream_listening=$local_loopback (attempt $((retries + 1))/$MAX_RETRIES)"
+        log "DEFECT DETECTED on project '$name' (port $port): loopback endpoint unhealthy (attempt $((retries + 1))/$MAX_RETRIES)"
         FAIL_COUNT["$name"]=$(( retries + 1 ))
         LAST_HEAL_TIME["$name"]=$now
 
@@ -232,9 +236,13 @@ case "${1:-run}" in
 
       # Check dashboard
       if [[ -n "$DPORT" ]]; then
-        dash_c="$(code "http://$BIND_IP:$DPORT/")"
-        if [[ "$dash_c" == "200" ]]; then
+        dash_probe="$(dashboard_probe_loopback 2>"$LOGDIR/dashboard-probe.stderr")"
+        dash_state="$(probe_loopback_state "$dash_probe" || true)"
+        if [[ "$dash_state" == "1" ]]; then
           FAIL_COUNT["dashboard"]=0
+        elif [[ "$dash_state" != "0" ]]; then
+          dash_error="$(cat "$LOGDIR/dashboard-probe.stderr" 2>/dev/null)"
+          log "ERROR: dashboard probe returned invalid evidence; no restart requested: ${dash_error:-$dash_probe}"
         else
           if [[ "$TRAP" -eq 0 ]]; then
             d_retries="${FAIL_COUNT[dashboard]:-0}"
@@ -246,7 +254,7 @@ case "${1:-run}" in
                 FAIL_COUNT["dashboard"]=0
                 d_retries=0
               fi
-              log "DEFECT DETECTED on dashboard (port $DPORT): HTTP $dash_c (attempt $((d_retries + 1))/$MAX_RETRIES)"
+              log "DEFECT DETECTED on dashboard (port $DPORT): loopback endpoint unhealthy (attempt $((d_retries + 1))/$MAX_RETRIES)"
               FAIL_COUNT["dashboard"]=$(( d_retries + 1 ))
               LAST_HEAL_TIME["dashboard"]=$now
               heal_dashboard "$DPORT"
