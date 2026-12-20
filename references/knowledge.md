@@ -1,6 +1,11 @@
 # Notes, Wiki, and MCP boundaries
 
-The Markdown notes directory is the source of truth for notes. The main
+Basic Memory is the formal knowledge and research-decision source, with the
+Markdown notes directory as its authoritative source files. Research numbers
+must remain traceable to original evidence and scope. Wiki serves on-demand
+presentation; consult Basic Memory for conflicts or unverified versions.
+Pause new Wiki creation unless reauthorized, retain historical content and
+existing access. The main
 TencentDB Agent Memory SQLite database is `wiki/knowledge.db`; the Wiki engine
 keeps a separate `index.db` in each Wiki data directory for page/search index
 state. Do not substitute one for the other or repair a stale copy by writing

@@ -13,7 +13,12 @@
 | Task directory (this one) | `$PROJECT_DIR/platform-core` | **no** | `.backlog/` only |
 | Code directory | `$PLATFORM_ROOT/platform` | yes | scripts, `ports.json`, `AGENTS.md`, `systemd/` |
 | Notes | `$PLATFORM_ROOT/memory` | yes | `projects/<name>/`, source of truth |
-| Wiki | `$PLATFORM_ROOT/wiki` | yes, **separate repo** | `raw/sources/*.md` =真源；`wiki/**/*.md` = LLM 摘要页；`*.db` **excluded** |
+| Wiki | `$PLATFORM_ROOT/wiki` | yes, **separate repo** | `raw/sources/*.md` presentation sources; `wiki/**/*.md` generated summaries; `*.db` **excluded** |
+
+Basic Memory owns formal knowledge and research decisions. Wiki serves
+on-demand reading; preserve existing historical contents and access and pause
+new Wiki creation until explicitly authorized. Follow the platform governance
+rules when a Wiki summary conflicts with a formal source.
 
 The wiki became a git repository on 2026-10-06 (first commit `4a44572`,
 65 files, 63.5 KB, `.git` 732 KB). It is a **separate repo** — its history is

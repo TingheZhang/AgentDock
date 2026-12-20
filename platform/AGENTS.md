@@ -92,11 +92,20 @@ python3 scripts/health_check.py --json --url http://127.0.0.1:<PORT>/
   Note two processes can share a port: the board on `127.0.0.1` and the
   injecting proxy on the public IP.
 
-## The wiki is now in git
+## Formal knowledge and Wiki governance
+
+Basic Memory is the formal knowledge and research-decision source. Scientific
+figures remain traceable to their original evidence and applicable scope. Wiki
+is an on-demand presentation layer. Resolve conflicts or unverified versions
+against Basic Memory, retain all existing Wiki content and access, and pause
+new Wiki creation (including automatic onboarding creation) until authorized.
+The existing Wiki infrastructure below remains available.
+
+## The wiki is in git
 
 `$PLATFORM_ROOT/wiki` is an **independent git repository** (its own
-history, separate from `memory`). Tracked: `raw/sources/*.md` (the
-hand-maintained truth), `wiki/**/*.md` (the generated summary pages), and
+history, separate from `memory`). Tracked: `raw/sources/*.md` (historical
+presentation sources), `wiki/**/*.md` (the generated summary pages), and
 `_wiki_engines/wiki-sources.json`. Excluded: `*.db`, `*.db-wal`, `*.db-shm` —
 `index.db` is the LIVE database, rewritten wholesale on every ingest.
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-20 — configurable memory reliability and knowledge governance
+
+- Add Linux working-tree, Git history, and SQLite backup and restore tools with
+  explicit mount identity, independent manifests, and private recovery targets.
+- Add read-only consistency reports and guidance for actual timer acceptance.
+- Preserve verified SQLite extension dependencies and reachable linked worktree
+  history in companion snapshots.
+- Clarify Basic Memory formal authority and Wiki's on-demand presentation role;
+  pause new Wiki creation unless authorized, retaining historical pages and services.
+
 ## 2026-12-14 — portable health, note validation, and skill installation
 
 - Added strict UTF-8 note validation guidance and a read-only validator.

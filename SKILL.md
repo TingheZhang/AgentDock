@@ -18,6 +18,11 @@ write a registry.
 
 ## Facts that prevent silent failures
 
+- Basic Memory is the formal knowledge and research-decision source. Wiki is
+  an on-demand presentation layer; preserve existing Wiki history and access,
+  pause new Wiki creation unless explicitly authorized, and verify uncertain
+  Wiki summaries against formal knowledge and original evidence.
+
 - A listening socket is not service health. Require an HTTP response and check
   the expected project or service identity.
 - The effective user unit is under `~/.config/systemd/user/`; a repository unit
@@ -86,6 +91,8 @@ write a registry.
   project changes.
 - Read [references/knowledge.md](references/knowledge.md) before notes, Wiki,
   MCP, or database work.
+- Read [references/memory-reliability.md](references/memory-reliability.md)
+  before backup, recovery rehearsal, consistency checks, or timer acceptance.
 - Read [references/known-issues.md](references/known-issues.md) before
   recovery, proxy refresh, or deployment claims.
 - Use [scripts/health_check.py](scripts/health_check.py) for transport and

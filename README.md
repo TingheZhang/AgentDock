@@ -11,6 +11,13 @@ For server and unit installation, see [docs/OPERATIONS.md](docs/OPERATIONS.md).
 The skill itself does not authorize service restarts, registry writes, note
 writes, or ingestion.
 
+For configurable Linux memory backups, Git history and SQLite recovery,
+read-only consistency checks and natural timer acceptance, see
+[references/memory-reliability.md](references/memory-reliability.md). The
+server-side tools are in `tools/memory-reliability/`; install and schedule them
+only after verifying the actual source, private target and restore rehearsal.
+Backup data and deployment configuration remain private.
+
 ## Install the skill
 
 Run these commands from the repository root. They copy the handoff client from
