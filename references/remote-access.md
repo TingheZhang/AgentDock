@@ -26,3 +26,10 @@ Reuse an existing supervised tunnel when present; verify local port ownership an
 - If the tunnel fails, restore the approved connection and revalidate project identity before retrying. Retain the original request/receipt ID to avoid duplicate writes. Report unavailable connection details or stale source bindings explicitly. Do not reopen backend listeners or silently switch to a direct remote address.
 
 No host aliases, private ports, credentials, or project data are included in the public Skill. Keep machine-specific connection settings in the private deployment profile and client configuration.
+
+
+## Windows background tunnel behavior
+
+An SSH local forward must stay connected while clients use the forwarded endpoints. One supervised SSH connection can carry multiple forwards and serve authorized local Agents without invoking a model. Reuse it instead of starting one process per request.
+
+An interactive Windows scheduled task that directly launches `ssh.exe` may create a console window at startup or reconnect. Where supported, use an approved GUI-subsystem launcher (for example, `pythonw.exe` with `subprocess.CREATE_NO_WINDOW`, `SW_HIDE`, and a blocking wait that returns the child's exit code). Preserve the exact approved SSH arguments, explicit loopback bindings, batch mode, forwarding failure behavior, keepalives and the existing supervised restart/logon configuration. Only stop an owned tunnel process when necessary and verify afterward that the real listeners are loopback-only, the process has no visible main window, and the actual service endpoints answer. Keep bounded troubleshooting logs private. Avoid duplicate tunnels, bypassing host-key checks, or creating a visible console on every retry.

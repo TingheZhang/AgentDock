@@ -106,3 +106,8 @@
 - Clarified that systemd unit templates must be rendered with real absolute
   paths before installation, and documented the old-unit-to-AgentDock-unit
   migration order.
+
+
+## 2026-12-21 - Windows background SSH guidance
+
+- Document hidden, supervised SSH forwarding on Windows, shared tunnel lifetime, reconnect and real endpoint verification.
