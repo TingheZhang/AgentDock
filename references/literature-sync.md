@@ -2,6 +2,12 @@
 
 Use this workflow for natural-language requests to sync research memory, update the literature layer, record literature evidence, or read back a review receipt. Resolve the project from the actual project context. Read its AGENTS.md, current memory entry and authoritative evidence first.
 
+For an authorized remote platform, consult [remote-access.md](remote-access.md)
+and its private deployment profile. Use the documented SSH-backed scoped review
+relay when available, or an authorized local staging workflow. Do not invent a
+remote relay command or bypass the gate with a generic memory writer. The
+portable local entry below remains available for a reviewed local manifest.
+
 | Layer | Responsibility |
 |---|---|
 | L0 | Navigation and links |

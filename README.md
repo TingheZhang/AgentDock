@@ -25,6 +25,12 @@ app-server activation entry. They stage evidence candidates for human review;
 authorized formal publication and structured handoff still use their existing
 platform paths. No backend addresses, project data or credentials are shipped.
 
+For remote deployments with memory and knowledge services bound to the server's
+loopback interface, follow [references/remote-access.md](references/remote-access.md).
+The skill discovers the deployment's approved SSH tunnel or relay; other Agent
+clients should use its verified local endpoint rather than assume direct access
+to a remote service port.
+
 ## Install the skill
 
 Run these commands from the repository root. They copy the handoff client from

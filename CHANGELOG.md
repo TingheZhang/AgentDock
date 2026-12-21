@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-21 — remote memory SSH access guidance
+
+- Route remote memory and knowledge tasks through the deployment's approved
+  SSH loopback tunnel or scoped relay, preserving backend authentication and
+  write approval. Add portable discovery, verification and reconnection guidance.
+
 ## 2026-12-20 — research memory synchronization candidate package
 
 - Add layered research-memory and literature evidence routing, project and

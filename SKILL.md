@@ -31,6 +31,11 @@ write a registry.
   first and follow its candidate contract. For sync call `submit_sync` after
   validation; for readback call `read_sync_receipt`. A pending receipt requires
   human review before publication. Do not use a generic writer to bypass it.
+- For remote knowledge or memory synchronization, read
+  [references/remote-access.md](references/remote-access.md) before connecting.
+  Discover the deployment's approved SSH alias, loopback forward or scoped
+  relay. Use its forwarded local endpoint and verify actual protocol identity;
+  never assume the server's memory ports are reachable directly.
 
 - A listening socket is not service health. Require an HTTP response and check
   the expected project or service identity.
@@ -100,6 +105,8 @@ write a registry.
   project changes.
 - Read [references/knowledge.md](references/knowledge.md) before notes, Wiki,
   MCP, or database work.
+- Read [references/remote-access.md](references/remote-access.md) before
+  reaching a remote memory or knowledge service.
 - Read [references/literature-sync.md](references/literature-sync.md) for
   research memory and literature synchronization, including the review-only
   MCP gate and native Codex activation entry.

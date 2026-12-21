@@ -15,6 +15,11 @@ The reader is read-only. A note or Wiki change is a separate authorized
 operation and may require an explicit ingest or index step. Do not claim that
 notes, Wiki pages, code snapshots, and tasks automatically propagate.
 
+For remote deployments, first discover the authorized SSH tunnel or relay and
+validate the local forwarded endpoint as described in
+[remote-access.md](remote-access.md). Retain the backend's existing authentication
+and knowledge-write approval boundary. A remote listening port is not an access contract.
+
 For Basic Memory MCP, initialize first and retain the returned session header.
 Then send the `notifications/initialized` notification and call `tools/list`
 with the negotiated `MCP-Protocol-Version` and session. A bare `tools/list`
