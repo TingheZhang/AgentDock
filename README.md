@@ -18,6 +18,13 @@ server-side tools are in `tools/memory-reliability/`; install and schedule them
 only after verifying the actual source, private target and restore rehearsal.
 Backup data and deployment configuration remain private.
 
+For layered research-memory and literature synchronization, see
+[references/literature-sync.md](references/literature-sync.md). The skill package
+includes a project-bound review-only stdio MCP validator and a native Codex
+app-server activation entry. They stage evidence candidates for human review;
+authorized formal publication and structured handoff still use their existing
+platform paths. No backend addresses, project data or credentials are shipped.
+
 ## Install the skill
 
 Run these commands from the repository root. They copy the handoff client from
@@ -58,6 +65,7 @@ python "$install_dir/scripts/outbox_client.py" --help
 python scripts/health_check.py --help
 python scripts/health_check.py --self-test
 python -B -m unittest discover -s tests -p "test_skill_package.py"
+python -B -m unittest discover -s tests -p "test_research_sync.py"
 ```
 
 For a local note candidate, the read-only validator checks strict UTF-8,

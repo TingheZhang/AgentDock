@@ -5,7 +5,8 @@ description: >-
   a read-only notes and Wiki reader, project-scoped code-graph snapshots, and
   approved structured session-handoff transport discovery. Use for platform
   health checks, project registration, service wiring, deployment verification,
-  or handoff routing; do not use it as permission to mutate production.
+  or handoff routing. Also use for research memory synchronization, literature
+  evidence, and structured handoff. Do not use it as permission to mutate production.
 ---
 
 # Platform core operations
@@ -22,6 +23,14 @@ write a registry.
   an on-demand presentation layer; preserve existing Wiki history and access,
   pause new Wiki creation unless explicitly authorized, and verify uncertain
   Wiki summaries against formal knowledge and original evidence.
+- For research-memory synchronization, first read
+  [references/literature-sync.md](references/literature-sync.md). Route source
+  material to the applicable memory layers, preserve literature identifiers
+  and evidence provenance, and validate the candidate before any approved write.
+  When the scoped `research_sync` MCP is configured, call `read_sync_context`
+  first and follow its candidate contract. For sync call `submit_sync` after
+  validation; for readback call `read_sync_receipt`. A pending receipt requires
+  human review before publication. Do not use a generic writer to bypass it.
 
 - A listening socket is not service health. Require an HTTP response and check
   the expected project or service identity.
@@ -91,6 +100,9 @@ write a registry.
   project changes.
 - Read [references/knowledge.md](references/knowledge.md) before notes, Wiki,
   MCP, or database work.
+- Read [references/literature-sync.md](references/literature-sync.md) for
+  research memory and literature synchronization, including the review-only
+  MCP gate and native Codex activation entry.
 - Read [references/memory-reliability.md](references/memory-reliability.md)
   before backup, recovery rehearsal, consistency checks, or timer acceptance.
 - Read [references/known-issues.md](references/known-issues.md) before

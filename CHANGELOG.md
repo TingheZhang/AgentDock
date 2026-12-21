@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-20 — research memory synchronization candidate package
+
+- Add layered research-memory and literature evidence routing, project and
+  source version binding, identifier matching, pending evidence and bounded handoff.
+- Add a review-only stdio MCP validation and immutable local candidate entry.
+- Add automatic intent routing through the native Codex skill catalog and typed
+  skill activation; require actual candidate receipt and explicit project scope.
+- Document the separation between candidate staging and approved backend
+  publication, and the remaining implicit activation and writer coverage limits.
+
 ## 2026-12-20 — configurable memory reliability and knowledge governance
 
 - Add Linux working-tree, Git history, and SQLite backup and restore tools with
