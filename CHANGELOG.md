@@ -111,3 +111,8 @@
 ## 2026-12-21 - Windows background SSH guidance
 
 - Document hidden, supervised SSH forwarding on Windows, shared tunnel lifetime, reconnect and real endpoint verification.
+
+
+## On-demand SSH memory access
+
+- Add portable stdio MCP client and operator-side loopback relay. Each supported service request runs one bounded SSH command, with no permanent local tunnel. Keep the read-only Knowledge policy, SSH trust, backend authorization and formal research-sync review.
