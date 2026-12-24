@@ -1,6 +1,7 @@
 import importlib.util,json,tempfile,unittest,threading,time
 from urllib.request import Request,urlopen
 from urllib.request import ProxyHandler
+from urllib.error import HTTPError
 from http.server import BaseHTTPRequestHandler,HTTPServer
 from pathlib import Path
 P=Path(__file__).with_name('structured_gate.py'); spec=importlib.util.spec_from_file_location('gate',P); gate=importlib.util.module_from_spec(spec); spec.loader.exec_module(gate)
@@ -47,4 +48,26 @@ class T(unittest.TestCase):
     root=Path(tempfile.mkdtemp()); gate.ROOT=root; gate.LEDGER=root/'ledger.json'; gate.AUDIT=root/'audit.jsonl'; gate.CLIENTS={'send-token':'sender','receive-token':'receiver'}; gate.WORKSPACE='w'; gate.PROJECT='p'
     gate.backend=lambda name,args: {'page_id':'page-evt-cross','body':'摘要：中文交接'} if args.get('_name')=='memory_read_page' else {'page_id':'page-evt-cross'}
     s=HTTPServer(('127.0.0.1',0),gate.Gate); self.addCleanup(start_server(s)); payload={k:('evt-cross' if k=='event_id' else ('sess-cross' if k=='session_id' else '中文')) for k in gate.FIELDS}; req=Request(f'http://127.0.0.1:{s.server_port}/handoff',data=json.dumps(payload,ensure_ascii=False).encode(),headers={'Authorization':'Bearer send-token','Content-Type':'application/json'}); self.assertEqual(urlopen(req).status,201); read=Request(f'http://127.0.0.1:{s.server_port}/handoff?event_id=evt-cross',headers={'Authorization':'Bearer receive-token'}); result=json.loads(urlopen(read).read()); self.assertEqual(result['owner'],'sender'); self.assertEqual(result['event_id'],'evt-cross'); self.assertIn('中文交接',result['body'])
+  def test_retry_after_lost_ledger_write_is_recovered(self):
+    root=Path(tempfile.mkdtemp()); gate.LEDGER=root/'ledger.json'; gate.AUDIT=root/'audit.jsonl'; gate.CLIENTS={'tok':'client-a','tok-b':'client-b'}; gate.WORKSPACE='w'; gate.PROJECT='p'
+    for name in ('backend','save_ledger'): self.addCleanup(setattr,gate,name,getattr(gate,name))
+    pages={}; down=[False]
+    def fake(method,args):
+      if down[0]: raise RuntimeError('down')
+      if args['_name']=='memory_read_page': return {'page_id':'p1','body':pages[args['path']]}
+      if args['path'] in pages: raise RuntimeError('exists')
+      pages[args['path']]=args['body']; return {'page_id':'p1'}
+    gate.backend=fake; real=gate.save_ledger
+    def fail(value): raise OSError('disk full')
+    s=HTTPServer(('127.0.0.1',0),gate.Gate); s.handle_error=lambda *a:None; self.addCleanup(start_server(s))
+    def send(token='tok',**change):
+      body={**{k:'evt-lost' if k=='event_id' else 'ses-lost' if k=='session_id' else 'v' for k in gate.FIELDS},**change}
+      try: return urlopen(Request(f'http://127.0.0.1:{s.server_port}/handoff',data=json.dumps(body).encode(),headers={'Authorization':'Bearer '+token}),timeout=5).status
+      except HTTPError as e: e.close(); return e.code
+    gate.save_ledger=fail
+    with self.assertRaises(OSError): send()
+    gate.save_ledger=real
+    self.assertEqual(send(summary='changed'),409); self.assertEqual(send('tok-b'),409)
+    down[0]=True; self.assertEqual(send(),502); down[0]=False
+    self.assertEqual(send(),201); self.assertEqual(send(),200); self.assertEqual(json.loads(gate.LEDGER.read_text())['evt-lost']['page_id'],'p1')
 if __name__=='__main__': unittest.main()

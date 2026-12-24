@@ -96,8 +96,14 @@ class Gate(BaseHTTPRequestHandler):
                 if old['digest']!=digest:return reject(self,409,'event_id payload conflict')
                 return self.send_json(200,{'status':'duplicate','event_id':obj['event_id'],'owner':owner,'page_path':old['page_path'],'page_id':old['page_id']})
             path=f'handoffs/{obj["event_id"]}.md'; body='# '+obj['title']+'\n\n摘要：'+obj['summary']+'\n进度：'+obj['progress']+'\n下一步：'+obj['next_step']+'\n验收：'+obj['acceptance']+'\n发送者：'+owner+'\n接收者：'+obj['recipient']+'\n事件：'+obj['event_id']+'\n会话：'+obj['session_id']
-            try:page=backend('tools/call',{'_name':'memory_write_page','path':path,'body':body,'kind':'fact','tier':'episodic','workspace':WORKSPACE,'project':PROJECT,'create_only':True}); page_id=page.get('page_id')
-            except Exception:return reject(self,502,'backend write failed')
+            try:page=backend('tools/call',{'_name':'memory_write_page','path':path,'body':body,'kind':'fact','tier':'episodic','workspace':WORKSPACE,'project':PROJECT,'create_only':True})
+            except Exception:
+                # An earlier attempt may have stored the page and died before the ledger write.
+                try:page=backend('tools/call',{'_name':'memory_read_page','path':path,'workspace':WORKSPACE,'project':PROJECT}); found=page.get('body')
+                except Exception:return reject(self,502,'backend write failed')
+                if not isinstance(found,str):return reject(self,502,'backend write failed')
+                if found.strip()!=body.strip():return reject(self,409,'page exists with different content')
+            page_id=page.get('page_id')
             if not isinstance(page_id,str) or not page_id:return reject(self,502,'backend write missing page_id')
             ledger=load_ledger(); ledger[obj['event_id']]={'digest':digest,'owner':owner,'page_path':path,'page_id':page_id}; save_ledger(ledger); completed=time.time_ns(); audit({'request_id':request_id,'event_id':obj['event_id'],'session_id':obj['session_id'],'owner':owner,'received_ns':received,'completed_ns':completed,'status':'stored'})
             self.send_json(201,{'status':'stored','event_id':obj['event_id'],'owner':owner,'page_path':path,'page_id':page_id})

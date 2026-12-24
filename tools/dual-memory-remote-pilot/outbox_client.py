@@ -57,6 +57,9 @@ def enqueue(args):
     if row:
         if row["owner"]!=args.owner: raise SystemExit("event_id owner conflict")
         if row["digest"]!=d: raise SystemExit("event_id payload conflict")
+        if row["state"]=="terminal" and (row["last_error"] or "").startswith("max_attempts:"):
+            c.execute("UPDATE jobs SET state='pending',attempts=0,next_at=0,updated_at=? WHERE event_id=?",(now,row["event_id"])); c.commit()
+            print(json.dumps({"status":"requeued","event_id":row["event_id"]})); return
         print(json.dumps({"status":"duplicate","event_id":row["event_id"],"state":row["state"]})); return
     c.execute("INSERT INTO jobs(event_id,session_id,payload,digest,owner,endpoint,state,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
               (payload["event_id"],payload["session_id"],json.dumps(payload,ensure_ascii=False,separators=(",",":")),d,args.owner,args.endpoint,"pending",now,now)); c.commit()
@@ -87,6 +90,8 @@ def run(args):
         row=c.execute("SELECT * FROM jobs WHERE event_id=?",(row["event_id"],)).fetchone()
         try: state,receipt=post(args,row,token)
         except RuntimeError as e:
+            if row["attempts"]>=args.max_attempts:
+                c.execute("UPDATE jobs SET state='terminal',last_error=?,updated_at=? WHERE event_id=?",(f"max_attempts:{e}",utc(),row["event_id"])); c.commit(); sent+=1; continue
             delay=min(args.max_backoff,args.backoff*(2**min(row["attempts"],8))); c.execute("UPDATE jobs SET next_at=?,last_error=?,updated_at=? WHERE event_id=?",(time.time()+delay,str(e),utc(),row["event_id"])); c.commit(); sent+=1; continue
         if state=="acked": c.execute("UPDATE jobs SET state='acked',receipt=?,last_error=NULL,updated_at=? WHERE event_id=?",(json.dumps(receipt,separators=(",",":")),utc(),row["event_id"]))
         else: c.execute("UPDATE jobs SET state='terminal',receipt=?,last_error=?,updated_at=? WHERE event_id=?",(json.dumps(receipt,separators=(",",":")),f"terminal_http:{receipt.get('http')}",utc(),row["event_id"]))
@@ -98,7 +103,7 @@ def main():
     p=argparse.ArgumentParser(); sub=p.add_subparsers(dest="cmd",required=True)
     def common(x): x.add_argument("--db",required=True); x.add_argument("--owner",required=True); x.add_argument("--endpoint",required=True)
     x=sub.add_parser("enqueue"); common(x); x.add_argument("--payload",required=True); x.set_defaults(fn=enqueue)
-    x=sub.add_parser("run"); common(x); x.add_argument("--token",required=True); x.add_argument("--deadline",type=float,default=30); x.add_argument("--poll",type=float,default=1); x.add_argument("--backoff",type=float,default=.5); x.add_argument("--max-backoff",type=float,default=30); x.add_argument("--timeout",type=float,default=5); x.add_argument("--once",action="store_true"); x.set_defaults(fn=run)
+    x=sub.add_parser("run"); common(x); x.add_argument("--token",required=True); x.add_argument("--deadline",type=float,default=30); x.add_argument("--poll",type=float,default=1); x.add_argument("--backoff",type=float,default=.5); x.add_argument("--max-backoff",type=float,default=30); x.add_argument("--timeout",type=float,default=5); x.add_argument("--max-attempts",type=int,default=1000,help="give up after this many failures; enqueue the same payload again to retry"); x.add_argument("--once",action="store_true"); x.set_defaults(fn=run)
     x=sub.add_parser("status"); x.add_argument("--db",required=True); x.set_defaults(fn=status)
     a=p.parse_args(); a.fn(a)
 if __name__=="__main__": main()

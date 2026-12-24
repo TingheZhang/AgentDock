@@ -65,7 +65,10 @@ new session. A retry keeps the same `event_id` and identical payload; do not
 edit outbox state or change owner/endpoint binding.
 
 `queued` means the handoff is waiting in the sender's local outbox; `acked`
-means the configured gate confirmed receipt. The receiving client uses its
+means the configured gate confirmed receipt. After
+`--max-attempts` failures (default 1000, over 8 hours at the default maximum
+backoff) a row becomes `terminal` with a `max_attempts:` error; run `enqueue`
+again with the same payload to retry it. The receiving client uses its
 own deployed credential to read the sender's handoff by `event_id` through the
 configured loopback gate GET endpoint, then verifies sender owner and handoff
 content. Authenticated clients share the configured project's ID-based read

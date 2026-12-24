@@ -26,12 +26,14 @@ Design constraints
   knowledge is strictly better than a board that errors.
 
 Usage:
-    kb-proxy.py --port 6422 --bind 0.0.0.0 --project agentdock-example-project
+    kb-proxy.py --port 6422 --bind <LAN_IP> --project agentdock-example-project
                 [--reader http://127.0.0.1:6424]
 """
 import argparse
 import http.client
 import http.server
+import ipaddress
+import os
 import socket
 import socketserver
 import sys
@@ -52,6 +54,8 @@ def fetch_panel(reader, project):
     A failure returns "" rather than raising: the caller must still be able
     to serve the board.
     """
+    if not reader:
+        return ""  # panel disabled for this project
     key = (reader, project)
     now = time.time()
     with _panel_lock:
@@ -101,6 +105,39 @@ def _is_ws_upgrade(headers):
     return "websocket" in tokens
 
 
+def request_allowed(headers, allowed_hosts=()):
+    """Reject DNS rebinding and cross-origin requests.
+
+    The board has no login, so a web page the user happens to visit must not
+    be able to drive it. A rebinding attack needs a DNS name in Host, so IP
+    literals and localhost are safe; other names must be listed explicitly.
+    Ports are not checked because an SSH tunnel may use a different one.
+
+    This does not authenticate anyone: a non-browser client that can reach the
+    port can still write. Keep bind_ip to networks you trust.
+    """
+    hosts = headers.get_all("Host") or []
+    if len(hosts) != 1:
+        return False
+    host = hosts[0].strip().lower()
+    try:
+        name = urllib.parse.urlsplit("//" + host).hostname or ""
+    except ValueError:
+        return False
+    if name != "localhost" and name not in allowed_hosts:
+        try:
+            ipaddress.ip_address(name)
+        except ValueError:
+            return False
+    for origin in headers.get_all("Origin") or []:
+        try:
+            if urllib.parse.urlsplit(origin.strip().lower()).netloc != host:
+                return False
+        except ValueError:
+            return False
+    return True
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     server_version = "agentdock-kb-proxy/1.1"
     protocol_version = "HTTP/1.1"
@@ -109,6 +146,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     upstream_port = None
     reader = None
     project = None
+    allowed_hosts = frozenset()
 
     def log_message(self, fmt, *args):
         sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
@@ -253,6 +291,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 pass
 
     def _proxy(self, method):
+        if not request_allowed(self.headers, self.allowed_hosts):
+            # send_error also closes the connection, so an unread body cannot
+            # be parsed as the next request.
+            self.send_error(403, "host or origin not allowed")
+            return
         if method == "GET" and _is_ws_upgrade(self.headers):
             self._proxy_ws()
             return
@@ -353,10 +396,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, required=True,
                     help="public port to listen on")
-    ap.add_argument("--bind", default="0.0.0.0")
+    ap.add_argument("--bind", default="127.0.0.1")
     ap.add_argument("--upstream-port", type=int, default=None,
                     help="Backlog.md port (default: same as --port)")
-    ap.add_argument("--reader", default="http://127.0.0.1:6424")
+    ap.add_argument("--reader", default="http://127.0.0.1:6424",
+                    help="knowledge reader URL; empty disables the panel")
     ap.add_argument("--project", required=True,
                     help="project name; must match ports.json")
     args = ap.parse_args()
@@ -364,10 +408,14 @@ def main():
     Handler.upstream_port = args.upstream_port or args.port
     Handler.reader = args.reader
     Handler.project = args.project
+    Handler.allowed_hosts = frozenset(
+        h.strip().lower()
+        for h in os.environ.get("AGENTDOCK_ALLOWED_HOSTS", "").split(",")
+        if h.strip())
 
     bind_ips = [b.strip() for b in args.bind.split(",") if b.strip()]
     if not bind_ips:
-        bind_ips = ["0.0.0.0"]
+        bind_ips = ["127.0.0.1"]
 
     servers = []
     threads = []

@@ -53,7 +53,7 @@ NOTES_DIR = "$PLATFORM_ROOT/memory"
 CODEGRAPH_DIR = os.environ.get("AGENTDOCK_CODEGRAPH_DIR", "$PLATFORM_ROOT/state/codegraph")
 REGISTRY = os.environ.get("AGENTDOCK_REGISTRY", "$PLATFORM_ROOT/platform/ports.json")
 BACKLOG = os.environ.get("AGENTDOCK_BACKLOG_BIN", "$HOME_DIR/.local/bin/backlog")
-BIND = os.environ.get("AGENTDOCK_READONLY_BIND", "0.0.0.0")
+BIND = os.environ.get("AGENTDOCK_READONLY_BIND", "127.0.0.1")
 PORT = int(os.environ.get("AGENTDOCK_READONLY_PORT", "6424"))
 SERVICE_ID = os.environ.get("AGENTDOCK_TEAM_SERVICE_ID", "")
 TEAM_ID = os.environ.get("AGENTDOCK_TEAM_ID", "")
@@ -412,6 +412,10 @@ def inline(text, project="", wiki=""):
             if wiki:
                 href += "?wiki=" + quote(wiki)
             return '<a href="%s">%s</a>' % (html.escape(href, quote=True), label)
+        # Notes are untrusted. A ":" before any "/", "?" or "#" means the
+        # target has a scheme; only the external ones above may be linked.
+        if not external and ":" in re.split(r"[/?#]", target, maxsplit=1)[0]:
+            return label
         return '<a href="%s" target="_blank" rel="noopener">%s</a>' % (
             html.escape(target, quote=True), label
         )

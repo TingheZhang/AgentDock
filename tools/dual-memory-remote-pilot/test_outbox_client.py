@@ -36,4 +36,14 @@ class T(unittest.TestCase):
         self.send_response(400); self.send_header('Content-Length','0'); self.end_headers()
       def log_message(self,*a): pass
     s=ThreadingHTTPServer(('127.0.0.1',0),Bad); self.addCleanup(start_server(s)); root=Path(tempfile.mkdtemp()); dbp=root/'o.sqlite'; tok=root/'t'; tok.write_text('x'*64); payload={k:('evt-400' if k=='event_id' else ('sess-400' if k=='session_id' else 'v')) for k in ('event_id','session_id','title','summary','progress','next_step','acceptance','recipient')}; f=root/'p.json'; f.write_text(json.dumps(payload),encoding='utf-8'); ep=f'http://127.0.0.1:{s.server_port}'; old_argv=sys.argv[:]; self.addCleanup(lambda: sys.argv.__setitem__(slice(None),old_argv)); sys.argv=['x','enqueue','--db',str(dbp),'--owner','client-a','--endpoint',ep,'--payload',str(f)]; main(); sys.argv=['x','run','--db',str(dbp),'--owner','client-a','--endpoint',ep,'--token',str(tok),'--deadline','.2','--poll','.01']; main(); self.assertEqual(sqlite3.connect(dbp).execute('select state from jobs').fetchone()[0],'terminal')
+  def test_gives_up_after_max_attempts_and_can_be_requeued(self):
+    root=Path(tempfile.mkdtemp()); dbp=root/'o.sqlite'; tok=root/'t'; tok.write_text('x'*64); f=root/'p.json'; f.write_text(json.dumps({k:'evt-max' if k=='event_id' else 'ses-max' if k=='session_id' else 'v' for k in ('event_id','session_id','title','summary','progress','next_step','acceptance','recipient')}))
+    class Down(BaseHTTPRequestHandler):
+      def do_POST(self): self.rfile.read(int(self.headers['Content-Length'])); self.send_response(502); self.send_header('Content-Length','0'); self.end_headers()
+      def log_message(self,*a): pass
+    s=ThreadingHTTPServer(('127.0.0.1',0),Down); self.addCleanup(start_server(s)); common=['--db',str(dbp),'--owner','client-a','--endpoint',f'http://127.0.0.1:{s.server_port}']
+    old_argv=sys.argv[:]; self.addCleanup(lambda: sys.argv.__setitem__(slice(None),old_argv))
+    def call(*a): sys.argv=['x',a[0],*common,*a[1:]]; main(); c=sqlite3.connect(dbp); row=c.execute('select state,attempts,last_error from jobs').fetchone(); c.close(); return row
+    call('enqueue','--payload',str(f)); self.assertEqual(call('run','--token',str(tok),'--deadline','1','--backoff','.001','--poll','.01','--max-attempts','3'),('terminal',3,'max_attempts:retryable_http:502'))
+    self.assertEqual(call('enqueue','--payload',str(f))[:2],('pending',0))
 if __name__=='__main__': unittest.main()

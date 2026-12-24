@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-24 — board exposure, handoff retry, and port ownership fixes
+
+- Reader, board proxy, Basic Memory unit and example registry now default to
+  loopback. Remote access needs an SSH tunnel or an explicit bind address.
+- Project boards always go through `kb-proxy.py`, which rejects cross-origin
+  requests and unknown host names (`AGENTDOCK_ALLOWED_HOSTS` adds names).
+  This is not a login: hosts that can reach a non-loopback bind can still write.
+- Notes and Wiki pages no longer render `javascript:` and similar links.
+- The handoff gate recovers when a page was stored but its ledger write was
+  lost; the outbox client stops after `--max-attempts` and can be requeued.
+- `bb-ports.sh` stops only processes it started and fails when a registered
+  port is taken, instead of silently moving to the next port.
+
 ## 2026-12-21 — remote memory SSH access guidance
 
 - Route remote memory and knowledge tasks through the deployment's approved

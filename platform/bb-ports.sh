@@ -23,7 +23,7 @@ set -uo pipefail
 
 export PATH="$HOME/.local/bin:$PATH"
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REGISTRY=${AGENTDOCK_REGISTRY:-$HERE/ports.json}
 AGGREGATE="$HERE/bb-aggregate.py"
 KB_PROXY="$HERE/kb-proxy.py"
@@ -56,12 +56,6 @@ for p in cfg.get("projects", []):
         sys.exit(0 if (p.get("knowledge") or {}).get("panel") else 1)
 sys.exit(1)
 PY
-}
-
-# Is the knowledge reader up? A board with no panel is fine; a board whose
-# proxy 502s because the reader died is not.
-reader_up() {
-  [[ "$(http_code "$READER_URL/api/projects")" == "200" ]]
 }
 
 # ---------------------------------------------------------------- registry ---
@@ -109,24 +103,62 @@ require_registry() {
 
 port_pids() {
   # All pids holding a TCP port (listeners included).
-  ss -tlnp 2>/dev/null | grep -E ":$1\b" | grep -oP 'pid=\K[0-9]+' | sort -u
+  ss -tlnp 2>/dev/null | grep -E ":$1\b" | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u
 }
 
 is_listening() {
   ss -tln 2>/dev/null | grep -qE ":$1\b"
 }
 
-free_port() {
-  # First free port at or above $1.
-  local p="$1"
-  while is_listening "$p"; do
-    if [[ "$p" -ge 65000 ]]; then
-      echo "ERROR: no free port at or above $1" >&2
-      return 1
-    fi
-    p=$((p + 1))
+# Did this script start <pid> to serve <port> from <dir>? Checked before every
+# kill: a pid file can be stale and a port can belong to someone else.
+owns_pid() {
+  local pid="$1" port="$2" dir="$3" cmd cwd
+  cmd=" $(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null) "
+  case "$cmd" in
+    *" $KB_PROXY --port $port "*|*" $STATE/$port/relay.py "*) return 0 ;;
+    *" browser --port $port "*|*" -m http.server $port "*)
+      cwd="$(readlink -f "/proc/$pid/cwd" 2>/dev/null)"
+      [[ -n "$cwd" && "$cwd" == "$(readlink -f "$dir")" ]] ;;
+    *) return 1 ;;
+  esac
+}
+
+# True when the port is held by anything we did not start. A listener without
+# a visible pid belongs to another user, so it counts too.
+port_conflict() {
+  local port="$1" dir="$2" pids pid
+  is_listening "$port" || return 1
+  pids="$(port_pids "$port")"
+  [[ -n "$pids" ]] || return 0
+  for pid in $pids; do
+    owns_pid "$pid" "$port" "$dir" || return 0
   done
-  echo "$p"
+  return 1
+}
+
+# Stop our processes for one port, and nothing else.
+stop_port() {
+  local name="$1" port="$2" dir="$3"; shift 3
+  local f pid i left
+  for pid in $({ for f in "$@"; do [[ -f "$f" ]] && cat "$f"; done; port_pids "$port"; } | sort -u); do
+    kill -0 "$pid" 2>/dev/null || continue
+    if owns_pid "$pid" "$port" "$dir"; then
+      kill "$pid" 2>/dev/null && printf '  %-16s stopped pid %s\n' "$name" "$pid"
+    else
+      printf '  %-16s left pid %s alone (not started by AgentDock)\n' "$name" "$pid"
+    fi
+  done
+  rm -f "$@"
+  # Wait for the port, so that a following start does not see a dying process.
+  for i in 1 2 3 4 5; do
+    left=0
+    for pid in $(port_pids "$port"); do
+      owns_pid "$pid" "$port" "$dir" && left=1
+    done
+    [[ "$left" -eq 0 ]] && return 0
+    sleep 1
+  done
 }
 
 http_code() {
@@ -136,21 +168,25 @@ http_code() {
 # Start the LAN relay for a port that already has a loopback listener.
 #
 # Two modes, and the difference matters:
-#   raw TCP  - byte-for-byte splice. Correct for the dashboard.
-#   HTTP     - parses the response so it can inject the knowledge panel.
-#              Required for project boards, which are closed-source UIs we
-#              cannot modify from the inside.
+#   raw TCP  - byte-for-byte splice. Only for the static dashboard.
+#   HTTP     - always used for project boards, which accept writes: it checks
+#              Host/Origin, and injects the knowledge panel when enabled.
 start_relay() {
   local port="$1" bind="$2" project="${3:-}"
+  # The service itself already listens on loopback; relay only the rest.
+  bind="$(tr ',' '\n' <<< "$bind" | tr -d ' ' | grep -vE '^(127\..*|localhost)?$' | paste -sd, -)"
+  [[ -n "$bind" ]] || return 0
   local first_bind="${bind%%,*}"
   local run="$STATE/$port"
   mkdir -p "$run"
 
-  if [[ -n "$project" ]] && [[ -f "$KB_PROXY" ]] && project_panel_enabled "$project"; then
-    log "relay $port: HTTP proxy with knowledge panel (project=$project, bind=$bind)"
+  if [[ -n "$project" ]]; then
+    local reader=""
+    project_panel_enabled "$project" && reader="$READER_URL"
+    log "relay $port: HTTP proxy (project=$project, bind=$bind, panel=${reader:-off})"
     nohup python3 "$KB_PROXY" \
       --port "$port" --bind "$bind" --project "$project" \
-      --reader "$READER_URL" \
+      --reader "$reader" \
       > "$LOGDIR/relay-$port.log" 2>&1 &
     echo $! > "$PIDS/relay-$port.pid"
     local i
@@ -162,8 +198,7 @@ start_relay() {
     return 1
   fi
 
-  # No panel wanted: raw TCP splice supporting multi-bind.
-  [[ -n "$project" ]] && log "relay $port: raw TCP (panel disabled for $project, bind=$bind)"
+  # Dashboard: raw TCP splice supporting multi-bind.
   cat > "$run/relay.py" <<PYEOF
 import socket, threading, sys
 BINDS = [b.strip() for b in "$bind".split(",") if b.strip()]
@@ -230,28 +265,26 @@ start_one() {
     return 0
   fi
 
+  if [[ ! "$port" =~ ^[0-9]+$ ]]; then
+    printf '  %-16s SKIP  (no ui_port)\n' "$name"
+    return 0
+  fi
+
+  if port_conflict "$port" "$path"; then
+    printf '  %-16s FAIL  port %s is used by another program; free it or change ui_port\n' "$name" "$port"
+    return 1
+  fi
   if is_listening "$port"; then
     local code
     code="$(http_code "http://$first_bind:$port/")"
-    if [[ "$code" == "200" ]]; then
+    if [[ "$code" == "200" ]] || ss -tln 2>/dev/null | grep -q "127.0.0.1:$port "; then
       printf '  %-16s UP    port %s  http %s\n' "$name" "$port" "$code"
       return 0
     fi
-    if ! ss -tln 2>/dev/null | grep -q "127.0.0.1:$port "; then
-      log "$name: port $port bound but http $code and no loopback board; clearing stale proxy"
-      local stale
-      stale="$(ss -tlnp 2>/dev/null | grep -E " ($first_bind|$bind):$port " \
-               | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)"
-      [[ -n "$stale" ]] && kill "$stale" 2>/dev/null
-      rm -f "$PIDS/relay-$port.pid"
-      sleep 1
-    else
-      printf '  %-16s UP    port %s  http %s\n' "$name" "$port" "$code"
-      return 0
-    fi
+    log "$name: port $port bound but http $code and no loopback board; clearing stale proxy"
+    stop_one "$name" "$port" "$path"
   fi
 
-  port="$(free_port "$port")"
   mkdir -p "$LOGDIR" "$PIDS"
 
   ( cd "$path" && BACKLOG_CWD="$path" nohup backlog browser \
@@ -264,15 +297,9 @@ start_one() {
     return 1
   fi
 
-  if project_panel_enabled "$name" && [[ -f "$KB_PROXY" ]] && reader_up; then
-    if ! start_relay "$port" "$bind" "$name"; then
-      printf '  %-16s FAIL  panel proxy did not start on %s:%s\n' "$name" "$bind" "$port"
-      return 1
-    fi
-  else
-    project_panel_enabled "$name" && [[ -f "$KB_PROXY" ]] \
-      && log "reader $READER_URL is down; starting $name without a knowledge panel"
-    start_relay "$port" "$bind"
+  if ! start_relay "$port" "$bind" "$name"; then
+    printf '  %-16s FAIL  proxy did not start on %s:%s\n' "$name" "$bind" "$port"
+    return 1
   fi
   if ! ss -tln 2>/dev/null | grep -q "$first_bind:$port "; then
     printf '  %-16s FAIL  relay did not bind %s:%s\n' "$name" "$first_bind" "$port"
@@ -285,20 +312,14 @@ start_one() {
 }
 
 stop_one() {
-  local name="$1" port="$2"
-  for f in "$PIDS/$name.browser.pid" "$PIDS/relay-$port.pid"; do
-    [[ -f "$f" ]] || continue
-    local pid; pid="$(cat "$f")"
-    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
-      kill "$pid" 2>/dev/null && printf '  %-16s stopped pid %s\n' "$name" "$pid"
-    fi
-    rm -f "$f"
-  done
-  # Sweep anything still holding the port (e.g. after a crash without cleanup).
-  local pid
-  for pid in $(port_pids "$port"); do
-    kill "$pid" 2>/dev/null && printf '  %-16s swept pid %s\n' "$name" "$pid"
-  done
+  local name="$1" port="$2" path="$3"
+  stop_port "$name" "$port" "$path" "$PIDS/$name.browser.pid" "$PIDS/relay-$port.pid"
+}
+
+stop_dashboard() {
+  local dport; dport="$(registry_get dashboard_port)"
+  [[ -n "$dport" ]] || return 0
+  stop_port dashboard "$dport" "$WWW" "$PIDS/dashboard.pid" "$PIDS/relay-$dport.pid"
 }
 
 do_start() {
@@ -335,33 +356,14 @@ do_start() {
 
 do_stop() {
   require_registry
-  if [[ $# -gt 0 ]]; then
-    local only="$1"
-    if [[ "$only" == "dashboard" ]]; then
-      local dport; dport="$(registry_get dashboard_port)"
-      if [[ -n "$dport" ]]; then
-        for pid in $(port_pids "$dport"); do
-          kill "$pid" 2>/dev/null && printf '  %-16s stopped pid %s\n' dashboard "$pid"
-        done
-        rm -f "$PIDS/dashboard.pid" "$PIDS/relay-$dport.pid"
-      fi
-      return 0
-    fi
+  local only="${1:-}"
+  if [[ "$only" != "dashboard" ]]; then
     while IFS=$'\t' read -r n p g port; do
-      [[ "$n" == "$only" ]] || continue
-      stop_one "$n" "$port"
+      [[ -z "$only" || "$n" == "$only" ]] || continue
+      stop_one "$n" "$port" "$p"
     done < <(list_projects)
-  else
-    while IFS=$'\t' read -r n p g port; do
-      stop_one "$n" "$port"
-    done < <(list_projects)
-    local dport; dport="$(registry_get dashboard_port)"
-    if [[ -n "$dport" ]]; then
-      for pid in $(port_pids "$dport"); do
-        kill "$pid" 2>/dev/null && printf '  %-16s stopped pid %s\n' dashboard "$pid"
-      done
-    fi
   fi
+  if [[ -z "$only" || "$only" == "dashboard" ]]; then stop_dashboard; fi
 }
 
 refresh_dashboard() {
@@ -386,25 +388,19 @@ start_dashboard() {
   [[ -n "$bind" ]] || bind="127.0.0.1"
   local first_bind="${bind%%,*}"
 
+  if port_conflict "$dport" "$WWW"; then
+    printf '  %-16s FAIL  port %s is used by another program; free it or change dashboard_port\n' "dashboard" "$dport"
+    return 1
+  fi
   if ss -tln 2>/dev/null | grep -q "$first_bind:$dport"; then
     local code
     code="$(http_code "http://$first_bind:$dport/")"
-    if [[ "$code" == "200" ]]; then
+    if [[ "$code" == "200" ]] || ss -tln 2>/dev/null | grep -q "127.0.0.1:$dport "; then
       printf '  %-16s UP    port %s  http %s\n' "dashboard" "$dport" "$code"
       return 0
     fi
-    if ! ss -tln 2>/dev/null | grep -q "127.0.0.1:$dport "; then
-      log "dashboard: port $dport bound but http $code and no loopback server; clearing stale relay"
-      local stale
-      stale="$(ss -tlnp 2>/dev/null | grep -E " ($first_bind|$bind):$dport " \
-               | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)"
-      [[ -n "$stale" ]] && kill "$stale" 2>/dev/null
-      rm -f "$PIDS/relay-$dport.pid"
-      sleep 1
-    else
-      printf '  %-16s UP    port %s  http %s\n' "dashboard" "$dport" "$code"
-      return 0
-    fi
+    log "dashboard: port $dport bound but http $code and no loopback server; clearing stale relay"
+    stop_dashboard
   fi
 
   if ! is_listening "$dport"; then

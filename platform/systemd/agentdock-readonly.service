@@ -6,7 +6,7 @@ After=network.target
 Type=simple
 WorkingDirectory=$PLATFORM_ROOT/platform
 ExecStart=/usr/bin/python3 $PLATFORM_ROOT/platform/agentdock-readonly.py
-Environment=AGENTDOCK_READONLY_BIND=0.0.0.0
+Environment=AGENTDOCK_READONLY_BIND=127.0.0.1
 Environment=AGENTDOCK_READONLY_PORT=6424
 Restart=on-failure
 RestartSec=5

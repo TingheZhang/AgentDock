@@ -10,7 +10,7 @@ Type=simple
 WorkingDirectory=/tmp
 Environment=HF_ENDPOINT=https://hf-mirror.com
 ExecStart=$HOME_DIR/miniconda3/envs/basic-memory/bin/basic-memory mcp \
-  --transport streamable-http --host 0.0.0.0 --port 8765
+  --transport streamable-http --host 127.0.0.1 --port 8765
 Restart=always
 RestartSec=10
 StandardOutput=append:$LOG_DIR/bmmcp.log

@@ -28,6 +28,23 @@ configuration. When notes are missing from a project panel, check that the
 project's knowledge.note_subdirs entry matches the note path below the
 configured notes root.
 
+## Network exposure
+
+The example units and registry default to 127.0.0.1. The boards, reader and
+Basic Memory have no login, so prefer an SSH tunnel. To expose one on a trusted
+network anyway:
+
+- Boards and dashboard: add addresses to bind_ip in ports.json. Open them by
+  IP address, or list DNS names (such as Tailscale MagicDNS names) in
+  AGENTDOCK_ALLOWED_HOSTS, comma-separated, in agentdock-backlog.service.
+- Reader: set AGENTDOCK_READONLY_BIND in agentdock-readonly.service.
+
+The injected knowledge panel links to port 6424 on the same host, so remote
+panel links need the reader to be exposed or tunnelled as well.
+
+A project's ui_port is fixed. If another program holds it, bb-ports.sh reports
+FAIL and leaves that program running.
+
 ## Shell scripts and user units
 
 The repository tracks shell scripts as regular files. A checkout may not have
