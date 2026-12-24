@@ -98,6 +98,12 @@ write a registry.
    when the request concerns the deployed handoff transport. It documents the
    installed entrypoints and safety boundary; it does not authorize enqueue,
    resend, service changes, or external sharing.
+8. For long-running work, keep a task card in the Backlog task and append a new
+   one when a round ends, the next step changes, or a side branch closes. After
+   compaction or resume, read the newest card and check listed jobs before
+   acting. After two finished rounds without new evidence, check the direction
+   before starting the next batch. Follow
+   [references/task-card.md](references/task-card.md).
 
 ## References
 
@@ -110,6 +116,9 @@ write a registry.
 - Read [references/literature-sync.md](references/literature-sync.md) for
   research memory and literature synchronization, including the review-only
   MCP gate and native Codex activation entry.
+- Read [references/task-card.md](references/task-card.md) for long-running
+  tasks, recovery after compaction, closing side branches, and installing the
+  `SessionStart` hook.
 - Read [references/memory-reliability.md](references/memory-reliability.md)
   before backup, recovery rehearsal, consistency checks, or timer acceptance.
 - Read [references/known-issues.md](references/known-issues.md) before

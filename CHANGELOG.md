@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-24 — task card recovery after compaction
+
+- Add a task card convention in Backlog notes: goal, evidence, next step, jobs,
+  closed branches with reopen conditions, and periodic-check times.
+- Add `scripts/task_card.py`, a read-only `SessionStart` hook for Codex and
+  Claude Code that shows the newest card after compaction or resume.
+- Add a self-check after two finished rounds without new evidence. Existing
+  periodic independent reviews are unchanged.
+
 ## 2026-12-24 — board exposure, handoff retry, and port ownership fixes
 
 - Reader, board proxy, Basic Memory unit and example registry now default to
