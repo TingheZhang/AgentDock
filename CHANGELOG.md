@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-26 — selective research dialogue retention
+
+- Add a short guide, `references/research-dialogue.md`, for selective retention
+  of research dialogue: minimum-scope selection, exact-byte versions, roles,
+  separate claim, verification and decision-authority checks, corrections, and
+  private pointers for sensitive originals. Link it from the skill and
+  literature-sync; raw dialogue stays out of gateways, public Git and handoff.
+- Add an optional offline, standard-library check, `scripts/check_dialogue.py`
+  (Python 3.9+). It reads private selected source text embedded in an archive and
+  a manifest verified against an independent pin, and prints counts only.
+- Document that the checker verifies structure, not real authority or truth.
+
 ## 2026-12-24 — task card recovery after compaction
 
 - Add a task card convention in Backlog notes: goal, evidence, next step, jobs,

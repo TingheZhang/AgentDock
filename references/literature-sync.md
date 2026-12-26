@@ -8,6 +8,11 @@ relay when available, or an authorized local staging workflow. Do not invent a
 remote relay command or bypass the gate with a generic memory writer. The
 portable local entry below remains available for a reviewed local manifest.
 
+When a source derives from a research dialogue, first read
+[research-dialogue.md](research-dialogue.md). It governs selective retention,
+exact-byte provenance, roles, and the rule that raw dialogue never enters this
+gate. Only sanitized, authorized derivatives may be submitted here.
+
 | Layer | Responsibility |
 |---|---|
 | L0 | Navigation and links |

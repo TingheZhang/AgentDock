@@ -6,7 +6,8 @@ description: >-
   approved structured session-handoff transport discovery. Use for platform
   health checks, project registration, service wiring, deployment verification,
   or handoff routing. Also use for research memory synchronization, literature
-  evidence, and structured handoff. Do not use it as permission to mutate production.
+  evidence, structured handoff, and selective research dialogue retention
+  (科研对话原文归档、科研对话原文留存、同行建议与评议归属、决策追溯). Do not use it as permission to mutate production.
 ---
 
 # Platform core operations
@@ -116,6 +117,10 @@ write a registry.
 - Read [references/literature-sync.md](references/literature-sync.md) for
   research memory and literature synchronization, including the review-only
   MCP gate and native Codex activation entry.
+- Read [references/research-dialogue.md](references/research-dialogue.md)
+  before retaining, archiving, or auditing a research dialogue, or before
+  deriving a review from one. It covers selective retention, exact-byte
+  provenance, and the optional offline provenance check.
 - Read [references/task-card.md](references/task-card.md) for long-running
   tasks, recovery after compaction, closing side branches, and installing the
   `SessionStart` hook.

@@ -25,6 +25,14 @@ app-server activation entry. They stage evidence candidates for human review;
 authorized formal publication and structured handoff still use their existing
 platform paths. No backend addresses, project data or credentials are shipped.
 
+For selective retention of research dialogue, exact-byte provenance, and the
+optional offline provenance check, see
+[references/research-dialogue.md](references/research-dialogue.md). The checker is
+[scripts/check_dialogue.py](scripts/check_dialogue.py) (standard library,
+Python 3.9+, offline, read-only). It reads a private manifest and an archive that
+embeds selected source text; keep those and the pin outside the installed skill,
+the tests and Git. Any tests of it must use only synthetic fixtures.
+
 For remote deployments with memory and knowledge services bound to the server's
 loopback interface, follow [references/remote-access.md](references/remote-access.md).
 The skill discovers the deployment's approved SSH tunnel or relay; other Agent
@@ -72,6 +80,7 @@ python scripts/health_check.py --help
 python scripts/health_check.py --self-test
 python -B -m unittest discover -s tests -p "test_skill_package.py"
 python -B -m unittest discover -s tests -p "test_research_sync.py"
+python -B -m unittest discover -s tests -p "test_check_dialogue.py"
 ```
 
 For a local note candidate, the read-only validator checks strict UTF-8,
