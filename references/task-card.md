@@ -7,9 +7,12 @@ in their original evidence, and L5 handoff is unchanged.
 
 ## Write the card
 
-Append a complete card to the task's implementation notes. The newest card is
-the current one, so carry every still-valid line forward, including closed
-branches. Appending keeps the earlier cards as history.
+Append a full snapshot to the task's implementation notes. Re-read the task
+before writing. Give each snapshot a unique Revision (for example a UUID).
+Use Parent: ROOT for the first versioned snapshot, then name the revision you
+actually worked from. Never rebase stale work by simply naming the latest ID.
+There is no lock on Backlog writes. Re-read after appending to detect conflicts.
+The hook detects visible forks, not updates lost by the storage layer.
 
 ```bash
 backlog task edit <task-id> --append-notes "$(cat card.md)"
@@ -19,6 +22,8 @@ In PowerShell, use `--append-notes (Get-Content -Raw card.md)`.
 
 ```text
 ### 任务卡
+Revision: experiment-a-001
+Parent: ROOT
 目标：<一句话> · <已批准版本/链接>
 当前假设：
 最近证据：<结论 + 路径或提交号>
@@ -28,10 +33,24 @@ In PowerShell, use `--append-notes (Get-Content -Raw card.md)`.
 无新证据轮次：0
 上次/下次双模型检查：
 更新时间：<带时区>
+<!-- TASK-CARD:END -->
 ```
 
-`### Task card` is accepted as well, and field names may use the project's
-language. Keep the card under 1,800 characters; the hook truncates longer ones.
+Use the heading above or `### Task card`, followed by Revision and Parent.
+Include one nonempty 目标 (Goal) and 下一步 (Next) and finish with the exact
+end marker on its own line. Use plain text outside Markdown fences. Keep
+each card below 1,600 characters. The hook treats old unversioned cards,
+truncated text and a complete snapshot followed by a partial write as
+reference only. To migrate, verify the approved goal and current job state
+and append a complete first version with Parent: ROOT.
+
+If two sessions branch from the same revision, no next action is selected.
+Reconcile all open revisions against the approved goal and evidence, and
+append a new complete snapshot with e.g. `Parent: v2a,v2b`. Duplicate IDs,
+missing parents and malformed delimited records require manual reconciliation
+using the Backlog CLI. Only In Progress tasks with a unique valid head can
+resume automatically. Done and cancelled tasks show status and at most a short
+evidence excerpt. Keep still-valid job IDs and closed branches on every update.
 Do not include credentials or patient-level data.
 
 Append a new card when:
@@ -66,11 +85,11 @@ the project's periodic independent reviews, and never interrupts a running job.
 
 [scripts/task_card.py](../scripts/task_card.py) is a read-only `SessionStart`
 hook for Codex and Claude Code. It finds the task from a branch named
-`agent/<who>-<task-id>` (such as `agent/opus-t12-review`) and shows its newest
-card. On any other branch it lists the tasks in progress and does not guess.
+`agent/<who>-<task-id>` (such as `agent/opus-t12-review`) and shows its verified
+revision. On any other branch it lists the tasks in progress and does not guess.
 Outside a Backlog project it prints nothing. It never blocks a session.
 
-Without the hook, read the newest card in the task yourself. In both cases,
+Without the hook, check the revision chain in the task yourself. In both cases,
 follow the user's latest instruction first, and query the real state of listed
 jobs before submitting or repeating one.
 
@@ -88,7 +107,7 @@ absolute path of the installed skill.
   "hooks": {
     "SessionStart": [
       {
-        "matcher": "resume|compact",
+        "matcher": "^(resume|compact)$",
         "hooks": [
           {
             "type": "command",
@@ -104,4 +123,15 @@ absolute path of the installed skill.
 
 On Windows use `python` when `python3` is not available. To verify, compact a
 session in a worktree whose task has a card, then ask for the next step. The
-hook only reminds the agent; an outdated card is shown as it was written.
+hook only reminds the agent; verify job status and goals against authoritative sources.
+
+## Recovery tests
+
+Run `python -B tests/test_task_card.py` for isolated fixtures. On a host with Git
+and Backlog CLI on PATH, run
+`AGENTDOCK_TEST_BACKLOG=1 python3 -B tests/test_task_card_backlog.py -v`.
+The integration test creates a temporary Git project, appends a late conflicting
+snapshot, reconciles both revisions, and verifies the Done status via the CLI.
+For a client smoke test use synthetic data only. Change a random value in Next
+after the first turn, compact, then ask for Goal and Next with no tools. Check
+that the exact new value appears in the hook output and in the response.
